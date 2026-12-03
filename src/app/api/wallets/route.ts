@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { wallets, transactions, transactionSplits, chartAccounts, financialAccounts, entities } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const statementId = url.searchParams.get("statement");
   const from = url.searchParams.get("from");

@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year") ?? new Date().getFullYear());
   const month = url.searchParams.get("month") ? Number(url.searchParams.get("month")) : null;

@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSessionUser } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year") ?? new Date().getFullYear());
   const from = url.searchParams.get("from") ?? `${year}-01-01`;
@@ -31,6 +33,7 @@ export async function GET(req: Request) {
   const walletId = url.searchParams.get("walletId") ? Number(url.searchParams.get("walletId")) : null;
   const chartId = url.searchParams.get("chartId") ? Number(url.searchParams.get("chartId")) : null;
   const methodId = url.searchParams.get("methodId") ? Number(url.searchParams.get("methodId")) : null;
+  const origin = url.searchParams.get("origin"); // manual | caixa_diario | importacao_extrato
 
   const [txs, splits, trs, accs, wals, charts, groups, ents, methods, cts, pays, recs] = await Promise.all([
     db.select().from(transactions).where(eq(transactions.status, "ativo")),
@@ -72,6 +75,7 @@ export async function GET(req: Request) {
     if (accountId && t.financialAccountId !== accountId) return false;
     if (chartId && t.chartAccountId !== chartId) return false;
     if (methodId && t.paymentMethodId !== methodId) return false;
+    if (origin && t.origin !== origin) return false;
     return true;
   });
   if (walletId) {

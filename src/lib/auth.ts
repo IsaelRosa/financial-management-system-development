@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { db } from "@/db";
 import { sessions, users, auditLogs } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { can, type Permission } from "./permissions";
 
 const COOKIE = "ime_session";
 
@@ -68,10 +69,21 @@ export async function getSessionUser() {
   const urows = await db.select().from(users).where(eq(users.id, s.userId)).limit(1);
   const u = urows[0];
   if (!u || !u.active) return null;
-  return { id: u.id, name: u.name, username: u.username, role: u.role };
+  return { id: u.id, name: u.name, username: u.username, role: u.role, cashOutAllowed: u.cashOutAllowed };
 }
 
-export type SessionUser = { id: number; name: string; username: string; role: string | null };
+export type SessionUser = { id: number; name: string; username: string; role: string | null; cashOutAllowed?: boolean };
+
+/**
+ * Exige usuário autenticado com a permissão informada.
+ * Retorna o usuário ou uma Response 401/403 pronta para ser devolvida pela rota.
+ */
+export async function requirePermission(perm: Permission): Promise<SessionUser | Response> {
+  const me = await getSessionUser();
+  if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, perm)) return Response.json({ error: "Sem permissão para esta operação." }, { status: 403 });
+  return me;
+}
 
 export function canWrite(role?: string | null): boolean {
   return role === "admin" || role === "financeiro";
@@ -87,16 +99,33 @@ export async function audit(
   tableName?: string,
   recordId?: number | null,
   oldData?: unknown,
-  newData?: unknown
+  newData?: unknown,
+  justification?: string | null
 ) {
   try {
-    await db.insert(auditLogs).values({
-      userId,
-      action,
-      tableName: tableName ?? null,
-      recordId: recordId ?? null,
-      oldData: oldData ? JSON.stringify(oldData).slice(0, 8000) : null,
-      newData: newData ? JSON.stringify(newData).slice(0, 8000) : null,
-    });
+    await db.insert(auditLogs).values(auditRow(userId, action, tableName, recordId, oldData, newData, justification));
   } catch {}
+}
+
+/** Monta o registro de auditoria (para inserir dentro de uma transação de banco). */
+export function auditRow(
+  userId: number | null,
+  action: string,
+  tableName?: string,
+  recordId?: number | null,
+  oldData?: unknown,
+  newData?: unknown,
+  justification?: string | null
+) {
+  return {
+    userId,
+    action,
+    tableName: tableName ?? null,
+    recordId: recordId ?? null,
+    oldData: oldData ? JSON.stringify(oldData).slice(0, 8000) : null,
+    newData: newData ? JSON.stringify(newData).slice(0, 8000) : null,
+    justification: justification ?? null,
+    // Instante explícito (UTC) — não depende do fuso configurado no PostgreSQL.
+    createdAt: new Date(),
+  };
 }

@@ -8,3 +8,5 @@ dist/
 .env
 .env.*
 !.env.example
+# Arquivos privados (extratos importados, comprovantes, cache do OCR)
+storage/

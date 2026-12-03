@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { getSessionUser, canWrite, isAdmin, audit } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
@@ -249,6 +251,9 @@ export async function PUT(req: Request) {
 
   const old = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
   if (!old[0]) return Response.json({ error: "Lançamento não encontrado." }, { status: 404 });
+  if (old[0].origin === "caixa_diario") {
+    return Response.json({ error: "Lançamento gerado pelo Caixa Diário não pode ser alterado aqui. Use um ajuste no módulo Caixa Diário." }, { status: 409 });
+  }
 
   if (action === "cancel") {
     const [r] = await db.update(transactions).set({ status: "cancelado", updatedAt: new Date() }).where(eq(transactions.id, id)).returning();
@@ -318,6 +323,9 @@ export async function DELETE(req: Request) {
   const id = Number(url.searchParams.get("id"));
   if (!id) return Response.json({ error: "ID inválido" }, { status: 400 });
   const old = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+  if (old[0]?.origin === "caixa_diario") {
+    return Response.json({ error: "Lançamento gerado pelo Caixa Diário não pode ser excluído. Use um ajuste no módulo Caixa Diário." }, { status: 409 });
+  }
   await db.delete(transactionSplits).where(eq(transactionSplits.transactionId, id));
   await db.delete(transactions).where(eq(transactions.id, id));
   await audit(me.id, "delete", "transactions", id, old[0], null);

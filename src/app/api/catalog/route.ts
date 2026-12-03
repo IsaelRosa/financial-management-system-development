@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { getSessionUser, canWrite, isAdmin, hashPassword, audit } from "@/lib/auth";
+import { can, isValidRole } from "@/lib/permissions";
 import { ensureSeeded } from "@/lib/seed";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ async function all() {
     db.select().from(financialAccounts).orderBy(financialAccounts.name),
     db.select().from(systemSettings),
   ]);
-  const us = await db.select({ id: users.id, name: users.name, username: users.username, role: users.role, active: users.active }).from(users).orderBy(users.name);
+  const us = await db.select({ id: users.id, name: users.name, username: users.username, role: users.role, active: users.active, cashOutAllowed: users.cashOutAllowed }).from(users).orderBy(users.name);
   return {
     entities: ents,
     contacts: cts,
@@ -48,8 +49,10 @@ export async function GET(req: Request) {
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
   const url = new URL(req.url);
   const resource = url.searchParams.get("resource") ?? "all";
-  if (resource === "all") return Response.json(await all());
   const data = await all();
+  // Perfil operacional não precisa (nem deve) ver a lista de usuários do sistema.
+  if (!can(me, "finance.read")) data.users = data.users.filter((u) => u.id === me.id);
+  if (resource === "all") return Response.json(data);
   // @ts-expect-error index
   return Response.json({ [resource]: data[resource] ?? [] });
 }
@@ -100,9 +103,11 @@ export async function POST(req: Request) {
     if (resource === "users") {
       if (!isAdmin(me.role)) return Response.json({ error: "Apenas administradores." }, { status: 403 });
       if (!body.username || !body.password) return Response.json({ error: "Usuário e senha obrigatórios." }, { status: 400 });
-      const [r] = await db.insert(users).values({ name: body.name || body.username, username: body.username, passwordHash: hashPassword(body.password), role: body.role || "consulta", active: body.active ?? true }).returning();
-      await audit(me.id, "create", "users", r.id);
-      return Response.json({ id: r.id, name: r.name, username: r.username, role: r.role, active: r.active });
+      const role = body.role || "consulta";
+      if (!isValidRole(role)) return Response.json({ error: "Perfil inválido." }, { status: 400 });
+      const [r] = await db.insert(users).values({ name: body.name || body.username, username: body.username, passwordHash: hashPassword(body.password), role, active: body.active ?? true, cashOutAllowed: body.cashOutAllowed === true }).returning();
+      await audit(me.id, "create", "users", r.id, null, { username: r.username, role: r.role, active: r.active, cashOutAllowed: r.cashOutAllowed });
+      return Response.json({ id: r.id, name: r.name, username: r.username, role: r.role, active: r.active, cashOutAllowed: r.cashOutAllowed });
     }
     if (resource === "settings") {
       if (!isAdmin(me.role)) return Response.json({ error: "Apenas administradores." }, { status: 403 });
@@ -168,11 +173,14 @@ export async function PUT(req: Request) {
     }
     if (resource === "users") {
       if (!isAdmin(me.role)) return Response.json({ error: "Apenas administradores." }, { status: 403 });
+      if (body.role !== undefined && !isValidRole(body.role)) return Response.json({ error: "Perfil inválido." }, { status: 400 });
+      const before = await db.select({ username: users.username, role: users.role, active: users.active, cashOutAllowed: users.cashOutAllowed }).from(users).where(eq(users.id, id)).limit(1);
       const patch: Record<string, unknown> = { name: body.name, username: body.username, role: body.role, active: body.active };
+      if (body.cashOutAllowed !== undefined) patch.cashOutAllowed = body.cashOutAllowed === true;
       if (body.password) patch.passwordHash = hashPassword(body.password);
       const [r] = await db.update(users).set(patch as never).where(eq(users.id, id)).returning();
-      await audit(me.id, "update", "users", id);
-      return Response.json({ id: r.id, name: r.name, username: r.username, role: r.role, active: r.active });
+      await audit(me.id, "update", "users", id, before[0], { username: r.username, role: r.role, active: r.active, cashOutAllowed: r.cashOutAllowed, passwordChanged: !!body.password });
+      return Response.json({ id: r.id, name: r.name, username: r.username, role: r.role, active: r.active, cashOutAllowed: r.cashOutAllowed });
     }
     return Response.json({ error: "Recurso inválido" }, { status: 400 });
   } catch (e: unknown) {

@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { payables, receivables, transactions, transactionSplits, contacts, chartAccounts, wallets, financialAccounts, systemSettings } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
 import { getSessionUser, canWrite, isAdmin, audit } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 async function walletBalance(walletId: number): Promise<number> {
@@ -41,6 +42,7 @@ function statusOf(due: string, total: number, paid: number, kind: "pagar" | "rec
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const kind = (url.searchParams.get("kind") ?? "pagar") as "pagar" | "receber";
   const status = url.searchParams.get("status");

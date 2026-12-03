@@ -36,6 +36,7 @@ export default function RelatoriosPage() {
   const [walletId, setWalletId] = useState("");
   const [chartId, setChartId] = useState("");
   const [methodId, setMethodId] = useState("");
+  const [origin, setOrigin] = useState("");
   const [data, setData] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -48,6 +49,7 @@ export default function RelatoriosPage() {
       if (walletId) p.set("walletId", walletId);
       if (chartId) p.set("chartId", chartId);
       if (methodId) p.set("methodId", methodId);
+      if (origin) p.set("origin", origin);
       const d = await api(`/api/reports?${p.toString()}`);
       setData(d);
     } catch {}
@@ -161,6 +163,14 @@ export default function RelatoriosPage() {
                 <select className={inputCls} value={methodId} onChange={(e) => setMethodId(e.target.value)}>
                   <option value="">Todas</option>
                   {catalog.paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Origem">
+                <select className={inputCls} value={origin} onChange={(e) => setOrigin(e.target.value)}>
+                  <option value="">Todas</option>
+                  <option value="manual">Lançamento manual</option>
+                  <option value="caixa_diario">Caixa Diário</option>
+                  <option value="importacao_extrato">Importação de extrato bancário</option>
                 </select>
               </Field>
               <div className="flex items-end"><Btn onClick={load} className="w-full">Gerar</Btn></div>

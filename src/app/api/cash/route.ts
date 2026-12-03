@@ -1,7 +1,8 @@
 import { db } from "@/db";
-import { transactions, transfers, financialAccounts, cashClosings } from "@/db/schema";
+import { transactions, transfers, financialAccounts, cashClosings, cashSessions } from "@/db/schema";
 import { and, desc, eq } from "drizzle-orm";
 import { getSessionUser, canWrite, audit } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { n } from "@/lib/finance";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const me = await getSessionUser();
   if (!me) return Response.json({ error: "Não autenticado" }, { status: 401 });
+  if (!can(me, "finance.read")) return Response.json({ error: "Sem permissão" }, { status: 403 });
   const url = new URL(req.url);
   const year = Number(url.searchParams.get("year") ?? new Date().getFullYear());
   const month = Number(url.searchParams.get("month") ?? new Date().getMonth() + 1);
@@ -104,6 +106,11 @@ export async function POST(req: Request) {
   const diff = counted - system;
   // upsert by date+account
   const existing = await db.select().from(cashClosings).where(and(eq(cashClosings.date, body.date), eq(cashClosings.financialAccountId, Number(body.financialAccountId)))).limit(1);
+  // Fechamentos feitos pelo módulo Caixa Diário são imutáveis.
+  const sessionClosed = await db.select({ id: cashSessions.id }).from(cashSessions).where(and(eq(cashSessions.businessDate, body.date), eq(cashSessions.financialAccountId, Number(body.financialAccountId)), eq(cashSessions.status, "fechado"))).limit(1);
+  if (sessionClosed[0]) {
+    return Response.json({ error: "Este dia já foi fechado pelo módulo Caixa Diário e não pode ser alterado. Ajustes devem ser feitos pelo administrador no Caixa Diário." }, { status: 409 });
+  }
   if (existing[0]) {
     const [r] = await db.update(cashClosings).set({
       systemBalance: String(system),

@@ -5,6 +5,7 @@ import AppShell from "@/components/AppShell";
 import { Badge, Btn, Card, Field, Modal, PageHeader, TableWrap, inputCls, tdCls, thCls } from "@/components/ui";
 import { api, useCatalog, useUser } from "@/lib/client";
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { ROLE_LABELS } from "@/lib/permissions";
 
 type TabKey = "entities" | "contacts" | "methods" | "users";
 
@@ -61,7 +62,7 @@ export default function CadastrosPage() {
     } catch (e: unknown) { alert(e instanceof Error ? e.message : "Erro."); }
   }
 
-  const roleLabel = (r: string | null) => (r === "admin" ? "Administrador" : r === "financeiro" ? "Responsável financeira" : "Consulta");
+  const roleLabel = (r: string | null) => ROLE_LABELS[r ?? ""] ?? "Consulta";
 
   return (
     <AppShell>
@@ -130,10 +131,13 @@ export default function CadastrosPage() {
             <tbody>{catalog.users.map((u) => (
               <tr key={u.id} className="border-t border-slate-100">
                 <td className={`${tdCls} font-semibold`}>{u.name}</td><td className={tdCls}>@{u.username}</td>
-                <td className={tdCls}><Badge tone={u.role === "admin" ? "gold" : u.role === "financeiro" ? "blue" : "slate"}>{roleLabel(u.role)}</Badge></td>
+                <td className={tdCls}>
+                  <Badge tone={u.role === "admin" ? "gold" : u.role === "financeiro" ? "blue" : u.role === "secretaria" ? "purple" : "slate"}>{roleLabel(u.role)}</Badge>
+                  {u.role === "secretaria" && u.cashOutAllowed && <span className="ml-1"><Badge tone="amber">registra saídas</Badge></span>}
+                </td>
                 <td className={tdCls}>{u.active ? <Badge tone="green">ativo</Badge> : <Badge tone="slate">inativo</Badge>}</td>
                 {isAdmin && <td className={tdCls}><div className="flex gap-1">
-                  <button onClick={() => openEdit(u.id, { name: u.name, username: u.username, role: u.role, active: u.active })} className="rounded p-1.5 text-slate-600 hover:bg-slate-200"><Pencil className="h-4 w-4" /></button>
+                  <button onClick={() => openEdit(u.id, { name: u.name, username: u.username, role: u.role, active: u.active, cashOutAllowed: !!u.cashOutAllowed })} className="rounded p-1.5 text-slate-600 hover:bg-slate-200"><Pencil className="h-4 w-4" /></button>
                   {u.id !== user?.id && <button onClick={() => del(u.id, u.name)} className="rounded p-1.5 text-red-500 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>}
                 </div></td>}
               </tr>))}</tbody>
@@ -179,10 +183,17 @@ export default function CadastrosPage() {
                   <Field label="Usuário *"><input className={inputCls} value={String(form.username ?? "")} onChange={(e) => setForm({ ...form, username: e.target.value })} /></Field>
                   <Field label="Perfil">
                     <select className={inputCls} value={String(form.role ?? "consulta")} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                      <option value="admin">Administrador</option><option value="financeiro">Responsável financeira</option><option value="consulta">Consulta</option>
+                      <option value="admin">Administrador</option><option value="financeiro">Responsável financeira</option>
+                      <option value="secretaria">Secretária / Operacional</option><option value="consulta">Consulta</option>
                     </select>
                   </Field>
                 </div>
+                {form.role === "secretaria" && (
+                  <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm">
+                    <input type="checkbox" className="mt-1" checked={form.cashOutAllowed === true} onChange={(e) => setForm({ ...form, cashOutAllowed: e.target.checked })} />
+                    <span><strong>Pode registrar saídas no Caixa Diário</strong><br /><span className="text-xs text-slate-500">Sem esta permissão, a secretária registra apenas entradas. Ela nunca pode abrir/fechar o caixa, editar ou excluir lançamentos.</span></span>
+                  </label>
+                )}
                 <Field label={editingId ? "Nova senha (deixe vazio para manter)" : "Senha *"}><input type="password" className={inputCls} value={String(form.password ?? "")} onChange={(e) => setForm({ ...form, password: e.target.value })} /></Field>
               </>
             )}

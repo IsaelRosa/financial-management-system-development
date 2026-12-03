@@ -23,16 +23,27 @@ import {
   Menu,
   X,
   Church,
+  FileUp,
+  History,
+  Store,
+  ClipboardList,
+  BarChart3,
 } from "lucide-react";
 import { useUser } from "@/lib/client";
+import { allowedPath, can, homePath, roleLabel as roleName, type Permission } from "@/lib/permissions";
 
-const NAV = [
+const NAV: { href: string; label: string; icon: typeof LayoutDashboard; perm?: Permission }[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/caixa", label: "Caixa Diário", icon: Store, perm: "cash.view_own" },
+  { href: "/caixa/historico", label: "Histórico de Caixas", icon: ClipboardList, perm: "cash.view_own" },
+  { href: "/caixa/relatorios", label: "Relatórios de Caixa", icon: BarChart3, perm: "cash.reports" },
   { href: "/lancamentos", label: "Lançamentos", icon: Receipt },
   { href: "/fluxo-caixa", label: "Fluxo de Caixa", icon: TrendingUp },
   { href: "/carteiras", label: "Carteiras e Finalidades", icon: Wallet },
   { href: "/dinheiro", label: "Dinheiro Físico", icon: Banknote },
   { href: "/contas-bancarias", label: "Contas Bancárias", icon: Landmark },
+  { href: "/extratos", label: "Importação de Extratos", icon: FileUp, perm: "statement.import" },
+  { href: "/extratos/historico", label: "Histórico de Importações", icon: History, perm: "statement.view" },
   { href: "/pagar", label: "Contas a Pagar", icon: HandCoins },
   { href: "/receber", label: "Contas a Receber", icon: CircleDollarSign },
   { href: "/anual", label: "Controle Anual", icon: CalendarRange },
@@ -52,7 +63,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
-  }, [loading, user, router]);
+    // Perfis sem acesso à tela atual são levados à sua tela inicial (o backend também bloqueia as APIs).
+    else if (!loading && user && !allowedPath(user, pathname)) router.replace(homePath(user));
+  }, [loading, user, router, pathname]);
 
   useEffect(() => {
     setOpen(false);
@@ -74,8 +87,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
   if (!user) return null;
+  if (!allowedPath(user, pathname)) return null;
 
-  const roleLabel = user.role === "admin" ? "Administrador" : user.role === "financeiro" ? "Responsável Financeira" : "Consulta";
+  const roleLabel = roleName(user.role);
+  const nav = NAV.filter((item) => allowedPath(user, item.href) && (!item.perm || can(user, item.perm)));
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -115,7 +130,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <p className="text-sm font-bold">IME · Gratia Plena</p>
           </div>
           <nav className="sidebar-scroll flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
-            {NAV.map((item) => {
+            {nav.map((item) => {
               const active = pathname === item.href;
               const Icon = item.icon;
               return (

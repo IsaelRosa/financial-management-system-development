@@ -162,6 +162,75 @@ export function Modal({
   );
 }
 
+/** Área de upload: clique para selecionar ou arraste arquivos. */
+export function FileDrop({
+  accept,
+  multiple,
+  onFiles,
+  label,
+  hint,
+  disabled,
+}: {
+  accept: string;
+  multiple?: boolean;
+  onFiles: (files: File[]) => void;
+  label: string;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  const [over, setOver] = React.useState(false);
+  const ref = React.useRef<HTMLInputElement>(null);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-disabled={disabled}
+      onClick={() => !disabled && ref.current?.click()}
+      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !disabled && ref.current?.click()}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!disabled) setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (disabled) return;
+        const files = Array.from(e.dataTransfer.files ?? []);
+        if (files.length) onFiles(multiple ? files : files.slice(0, 1));
+      }}
+      className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-8 text-center transition ${
+        disabled ? "cursor-not-allowed opacity-60" : ""
+      } ${over ? "border-[#c9a227] bg-[#f3e9c8]/40" : "border-slate-300 bg-slate-50 hover:border-[#1b2547]/40 hover:bg-white"}`}
+    >
+      <p className="text-sm font-semibold text-[#1b2547]">{label}</p>
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      <input
+        ref={ref}
+        type="file"
+        className="hidden"
+        accept={accept}
+        multiple={multiple}
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          if (files.length) onFiles(files);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+export function Alert({ tone = "red", children }: { tone?: "red" | "amber" | "green" | "blue"; children: React.ReactNode }) {
+  const map = {
+    red: "border-red-200 bg-red-50 text-red-800",
+    amber: "border-amber-200 bg-amber-50 text-amber-900",
+    green: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    blue: "border-sky-200 bg-sky-50 text-sky-900",
+  };
+  return <div className={`rounded-lg border px-3 py-2 text-sm ${map[tone]}`}>{children}</div>;
+}
+
 export function TableWrap({ children }: { children: React.ReactNode }) {
   return <div className="overflow-x-auto rounded-xl border border-slate-200">{children}</div>;
 }

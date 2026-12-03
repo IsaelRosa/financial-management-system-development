@@ -17,6 +17,12 @@ type Tx = {
   chartAccountId: number | null; groupId: number | null; entityId: number | null;
   financialAccountId: number; paymentMethodId: number | null; walletId: number | null; contactId: number | null;
   splits: { walletId: number; amountNum: number; walletName: string | null }[];
+  origin?: string;
+};
+
+const ORIGIN_BADGE: Record<string, { label: string; tone: string }> = {
+  caixa_diario: { label: "Caixa Diário", tone: "purple" },
+  importacao_extrato: { label: "Importação de extrato bancário", tone: "blue" },
 };
 
 const emptyForm = {
@@ -322,6 +328,7 @@ export default function LancamentosPage() {
                     {r.description}
                     {r.attachmentUrl && <a href={r.attachmentUrl} target="_blank" className="ml-1 inline text-sky-600"><Paperclip className="inline h-3.5 w-3.5" /></a>}
                     {r.status === "cancelado" && <Badge tone="slate">cancelado</Badge>}
+                    {r.origin && ORIGIN_BADGE[r.origin] && <span className="ml-1"><Badge tone={ORIGIN_BADGE[r.origin].tone}>{ORIGIN_BADGE[r.origin].label}</Badge></span>}
                   </td>
                   <td className={tdCls}>{r.chartName ?? "—"}</td>
                   <td className={tdCls}>{r.accountName ?? "—"}</td>
@@ -336,6 +343,9 @@ export default function LancamentosPage() {
                   <td className={`${tdCls} text-right ${r.runningBalance < 0 ? "text-red-600" : "text-slate-700"}`}>{brl(r.runningBalance)}</td>
                   <td className={tdCls}>
                     <div className="flex gap-1">
+                      {r.origin === "caixa_diario" ? (
+                        <span className="text-xs text-slate-400" title="Lançamentos do Caixa Diário são imutáveis; correções são feitas por ajuste no Caixa Diário.">bloqueado</span>
+                      ) : (<>
                       {canWrite && r.status === "ativo" && (
                         <>
                           <button onClick={() => openEdit(r)} className="rounded p-1.5 text-slate-600 hover:bg-slate-200" title="Editar"><Pencil className="h-4 w-4" /></button>
@@ -348,6 +358,7 @@ export default function LancamentosPage() {
                       {isAdmin && (
                         <button onClick={() => doAction(r, "delete")} className="rounded p-1.5 text-red-600 hover:bg-red-100" title="Excluir (admin)"><Trash2 className="h-4 w-4" /></button>
                       )}
+                      </>)}
                     </div>
                   </td>
                 </tr>

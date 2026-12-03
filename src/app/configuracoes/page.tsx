@@ -17,7 +17,7 @@ export default function ConfiguracoesPage() {
   const [msg, setMsg] = useState("");
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const [pwMsg, setPwMsg] = useState("");
-  const [logs, setLogs] = useState<{ id: number; createdAt: string; userName: string; action: string; tableName: string | null; recordId: number | null }[]>([]);
+  const [logs, setLogs] = useState<{ id: number; createdAt: string; userName: string; action: string; tableName: string | null; recordId: number | null; justification: string | null }[]>([]);
 
   useEffect(() => {
     setOrgName(catalog.settings?.org_name ?? "");
@@ -106,8 +106,9 @@ export default function ConfiguracoesPage() {
         <Card className="p-4">
           <h3 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#1b2547]"><ShieldCheck className="h-4 w-4" /> Perfis de acesso</h3>
           <ul className="space-y-2 text-sm text-slate-600">
-            <li><strong>Administrador:</strong> acesso completo, exclui registros e gerencia usuários.</li>
-            <li><strong>Responsável financeira:</strong> lança, baixa títulos, fecha caixa e gera relatórios.</li>
+            <li><strong>Administrador:</strong> acesso completo, abre/fecha o Caixa Diário, autoriza ajustes, exclui registros e gerencia usuários e permissões.</li>
+            <li><strong>Responsável financeira:</strong> lança, baixa títulos, importa extratos, registra entradas e saídas no caixa aberto e gera relatórios.</li>
+            <li><strong>Secretária / Operacional:</strong> acessa apenas o Caixa Diário: registra entradas (e saídas, se autorizada), anexa comprovantes e consulta as próprias movimentações. Não edita, não exclui, não abre nem fecha o caixa.</li>
             <li><strong>Consulta:</strong> visualiza informações sem alterar dados.</li>
           </ul>
         </Card>
@@ -119,7 +120,7 @@ export default function ConfiguracoesPage() {
           {logs.length === 0 ? <Empty message="Sem registros." /> : (
             <TableWrap>
               <table className="w-full border-collapse bg-white">
-                <thead><tr><th className={thCls}>Data/hora</th><th className={thCls}>Usuário</th><th className={thCls}>Ação</th><th className={thCls}>Tabela</th><th className={thCls}>Registro</th></tr></thead>
+                <thead><tr><th className={thCls}>Data/hora</th><th className={thCls}>Usuário</th><th className={thCls}>Ação</th><th className={thCls}>Tabela</th><th className={thCls}>Registro</th><th className={thCls}>Justificativa</th></tr></thead>
                 <tbody>
                   {logs.slice(0, 100).map((l) => (
                     <tr key={l.id} className="border-t border-slate-100">
@@ -128,6 +129,7 @@ export default function ConfiguracoesPage() {
                       <td className={tdCls}>{l.action}</td>
                       <td className={tdCls}>{l.tableName ?? "—"}</td>
                       <td className={tdCls}>{l.recordId ?? "—"}</td>
+                      <td className={`${tdCls} max-w-xs truncate`} title={l.justification ?? ""}>{l.justification ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
